@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BreathSwitch — play and choose by breathing</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1026;color:#f5f1e6;margin:0;padding:20px}
+#stage{position:relative;height:380px;background:linear-gradient(#141b3d,#0b1026);border:2px solid #3a4670;border-radius:16px;overflow:hidden;margin:16px 0}
+#lantern{position:absolute;left:64px;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle,#ffe9a8,#f5a623);transform:translateY(-50%);box-shadow:0 0 42px 14px rgba(245,166,35,.55);transition:top .12s linear}
+.star{position:absolute;font-size:34px;transform:translate(-50%,-50%)}
+#hud{display:flex;gap:18px;flex-wrap:wrap;font-size:18px}
+button{font-size:18px;padding:10px 18px;border-radius:10px;border:0;cursor:pointer}
+#targets{display:flex;gap:12px;margin-top:14px}
+.target{flex:1;padding:26px 8px;font-size:22px;background:#1c2650;color:#f5f1e6}
+.target.sel{outline:5px solid #ffd166;background:#2a3870}
+.warn{color:#ffd166}
+</style></head><body>
+<h1>BreathSwitch</h1>
+<p>Breathe in and the lantern rises. Breathe out and it sinks. Catch each star at its height — no mouse, no keyboard, no hands. The same signal drives the big-button switch below: breathe to highlight, press Space or click once to choose.</p>
+<p id="mode">Connecting…</p><p id="hint" class="warn" role="status"></p>
+<div id="stage"><div id="lantern"></div></div>
+<div id="hud"><span>Score: <b id="score">0</b></span><span>Caught: <b id="caught">0</b></span><span>Missed: <b id="missed">0</b></span><span>Breathing rate: <b id="rate">—</b></span><button id="restart" type="button">Restart round</button></div>
+<h2>Accessibility switch mode</h2>
+<div id="targets"><button class="target" type="button">Yes</button><button class="target" type="button">Not yet</button><button class="target" type="button">Help</button></div>
+<p id="chosen" role="status"></p>
+<script type="module">
+import { smooth, normalizeTrace, updateWindow, isCatch, selectedIndex } from '/game-logic.mjs';
+const stage=document.getElementById('stage'),lanternEl=document.getElementById('lantern');
+let pos=0.5,raw=null,win=null,score=0,caught=0,missed=0,star=null;
+function spawnStar(){star?.el.remove();const el=document.createElement('div');el.className='star';el.textContent='⭐';const lane=0.15+Math.random()*0.7;el.style.top=`${(1-lane)*100}%`;stage.appendChild(el);star={el,lane,x:stage.clientWidth-40};}
+function reset(){score=caught=missed=0;win=null;spawnStar();paint();}
+function paint(){lanternEl.style.top=`${(1-pos)*100}%`;scoreEl.textContent=score;caughtEl.textContent=caught;missedEl.textContent=missed;const idx=selectedIndex(pos,3);document.querySelectorAll('.target').forEach((b,i)=>b.classList.toggle('sel',i===idx));}
+const scoreEl=document.getElementById('score'),caughtEl=document.getElementById('caught'),missedEl=document.getElementById('missed');
+setInterval(()=>{if(!star)return;star.x-=3.2;star.el.style.left=`${star.x}px`;if(star.x<=118){if(isCatch(pos,star.lane)){caught++;score+=10;star.el.textContent='✨';}else{missed++;star.el.textContent='💨';}const old=star;star=null;setTimeout(()=>{old.el.remove();spawnStar();},350);paint();}},50);
+const es=new EventSource('/events');
+es.addEventListener('mode',e=>{const{demo}=JSON.parse(e.data);document.getElementById('mode').textContent=demo?'DEMO MODE — synthetic breathing trace, not a live Presage signal. Set PRESAGE_API_KEY for live camera mode.':'LIVE — chest-breathing signal from Presage SmartSpectra. Sit so your face and chest are visible.';});
+es.addEventListener('signal',e=>{const{trace,rate}=JSON.parse(e.data);win=updateWindow(win,trace);raw=smooth(raw,normalizeTrace(trace,win));pos=raw;if(rate)document.getElementById('rate').textContent=`${rate.toFixed(1)} /min`;paint();});
+es.addEventListener('validation',e=>{const{code,hint}=JSON.parse(e.data);document.getElementById('hint').textContent=code===0?'':(hint||'Adjust position / lighting so face and chest are visible.');});
+es.addEventListener('sdk-error',e=>{document.getElementById('hint').textContent='SDK error: '+(JSON.parse(e.data).message||'unknown');});
+addEventListener('keydown',e=>{if(e.key==='ArrowUp')pos=Math.min(1,pos+0.06);if(e.key==='ArrowDown')pos=Math.max(0,pos-0.06);if(e.key===' '){e.preventDefault();choose();}paint();});
+function choose(){const idx=selectedIndex(pos,3);document.getElementById('chosen').textContent='Chosen: '+document.querySelectorAll('.target')[idx].textContent;}
+document.querySelectorAll('.target').forEach(b=>b.addEventListener('click',choose));
+document.getElementById('restart').addEventListener('click',reset);
+reset();
+</script></body></html>
